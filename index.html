@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Page Replacement Simulator — FIFO, LRU & Optimal</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+          Page Replacement Simulator
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-500">
+          Interactive comparison of FIFO, LRU, and Optimal page replacement algorithms
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <section id="section-page" class="space-y-6">
+      <!-- Controls Card -->
+      <div class="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Page Reference Input</h2>
+            <p class="text-xs text-slate-500">All three algorithms run on the exact same reference string and frame count.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-gen-page" type="button" class="px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition">
+              Generate Random String
+            </button>
+            <button id="btn-run-page" type="button" class="px-4 py-2 text-xs sm:text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition">
+              Run Simulation
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div class="md:col-span-6">
+            <label for="page-string" class="block text-xs font-medium text-slate-600 mb-1">
+              Reference String (comma or space separated)
+            </label>
+            <input id="page-string" type="text" value="7, 0, 1, 2, 0, 3, 0, 4, 2, 3, 0, 3, 2, 1, 2, 0, 1, 7, 0, 1"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div class="md:col-span-2">
+            <label for="page-frames" class="block text-xs font-medium text-slate-600 mb-1">
+              Frames (2–7)
+            </label>
+            <input id="page-frames" type="number" min="2" max="7" value="3"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div class="md:col-span-2">
+            <label for="page-gen-len" class="block text-xs font-medium text-slate-600 mb-1">
+              Gen. Length
+            </label>
+            <input id="page-gen-len" type="number" min="5" max="30" value="15"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div class="md:col-span-2">
+            <label for="page-gen-max" class="block text-xs font-medium text-slate-600 mb-1">
+              Max Page #
+            </label>
+            <input id="page-gen-max" type="number" min="3" max="15" value="7"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+        <p id="page-error" class="hidden text-xs font-medium text-rose-600"></p>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">FIFO</span>
+            <span id="badge-fifo" class="hidden text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Best</span>
+          </div>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="kpi-fifo-faults" class="text-2xl font-bold text-slate-900">0</span>
+            <span class="text-xs text-slate-500">page faults</span>
+          </div>
+          <p id="kpi-fifo-hit" class="mt-1 text-xs text-slate-500">Hit Ratio: 0%</p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">LRU</span>
+            <span id="badge-lru" class="hidden text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Best</span>
+          </div>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="kpi-lru-faults" class="text-2xl font-bold text-slate-900">0</span>
+            <span class="text-xs text-slate-500">page faults</span>
+          </div>
+          <p id="kpi-lru-hit" class="mt-1 text-xs text-slate-500">Hit Ratio: 0%</p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Optimal</span>
+            <span id="badge-opt" class="hidden text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Best</span>
+          </div>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="kpi-opt-faults" class="text-2xl font-bold text-slate-900">0</span>
+            <span class="text-xs text-slate-500">page faults</span>
+          </div>
+          <p id="kpi-opt-hit" class="mt-1 text-xs text-slate-500">Hit Ratio: 0%</p>
+        </div>
+      </div>
+
+      <!-- Comparison Chart -->
+      <div class="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+        <h3 class="text-sm font-semibold text-slate-900 mb-3">Page Faults vs. Page Hits Comparison</h3>
+        <div class="relative h-72">
+          <canvas id="pageChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Step-by-Step Output -->
+      <div class="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-semibold text-slate-900">Step-by-Step Execution</h3>
+            <p id="page-step-info" class="text-xs text-slate-500">Showing all steps</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Algorithm Selector -->
+            <div class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              <button type="button" data-page-algo="FIFO" class="page-algo-btn px-3 py-1 text-xs font-medium rounded-md bg-blue-600 text-white">FIFO</button>
+              <button type="button" data-page-algo="LRU" class="page-algo-btn px-3 py-1 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900">LRU</button>
+              <button type="button" data-page-algo="Optimal" class="page-algo-btn px-3 py-1 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900">Optimal</button>
+            </div>
+            <!-- Stepper Controls -->
+            <div class="inline-flex items-center gap-1">
+              <button id="page-prev-step" type="button" class="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 bg-white hover:bg-slate-50">Prev</button>
+              <button id="page-next-step" type="button" class="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 bg-white hover:bg-slate-50">Next</button>
+              <button id="page-all-steps" type="button" class="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 bg-white hover:bg-slate-50">All</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr id="page-table-head" class="border-b border-slate-200 text-slate-500 bg-slate-50"></tr>
+            </thead>
+            <tbody id="page-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ==================== STATE ====================
+    const state = {
+      pageAlgo: 'FIFO',
+      pageStepLimit: null,
+      pageResults: null,
+      pageFrames: 3,
+      chart: null
+    };
+
+    // ==================== PARSING HELPERS ====================
+    function parseNumberList(raw, minVal, maxVal) {
+      const tokens = raw.trim().split(/[\s,]+/).filter(Boolean);
+      if (tokens.length === 0) return { error: 'Please enter at least one number.' };
+      const nums = [];
+      for (const t of tokens) {
+        const n = Number(t);
+        if (!Number.isInteger(n) || n < minVal || n > maxVal) {
+          return { error: `Invalid value "${t}". Use integers between ${minVal} and ${maxVal}.` };
+        }
+        nums.push(n);
+      }
+      return { nums };
+    }
+
+    // ==================== PAGE REPLACEMENT ALGORITHMS ====================
+    function simulateFIFO(refs, capacity) {
+      const frames = [];
+      let pointer = 0;
+      let faults = 0;
+      const steps = [];
+
+      refs.forEach((page, idx) => {
+        const hit = frames.includes(page);
+        let evicted = null;
+        if (!hit) {
+          faults++;
+          if (frames.length < capacity) {
+            frames.push(page);
+          } else {
+            evicted = frames[pointer];
+            frames[pointer] = page;
+            pointer = (pointer + 1) % capacity;
+          }
+        }
+        steps.push({
+          step: idx + 1,
+          page,
+          frames: [...frames],
+          hit,
+          evicted
+        });
+      });
+
+      return { faults, hits: refs.length - faults, steps };
+    }
+
+    function simulateLRU(refs, capacity) {
+      const frames = [];
+      const lastUsed = new Map();
+      let faults = 0;
+      const steps = [];
+
+      refs.forEach((page, idx) => {
+        const hit = frames.includes(page);
+        let evicted = null;
+        if (!hit) {
+          faults++;
+          if (frames.length < capacity) {
+            frames.push(page);
+          } else {
+            let lruIndex = 0;
+            let minTime = lastUsed.get(frames[0]);
+            for (let i = 1; i < frames.length; i++) {
+              const t = lastUsed.get(frames[i]);
+              if (t < minTime) {
+                minTime = t;
+                lruIndex = i;
+              }
+            }
+            evicted = frames[lruIndex];
+            frames[lruIndex] = page;
+          }
+        }
+        lastUsed.set(page, idx);
+        steps.push({
+          step: idx + 1,
+          page,
+          frames: [...frames],
+          hit,
+          evicted
+        });
+      });
+
+      return { faults, hits: refs.length - faults, steps };
+    }
+
+    function simulateOptimal(refs, capacity) {
+      const frames = [];
+      let faults = 0;
+      const steps = [];
+
+      refs.forEach((page, idx) => {
+        const hit = frames.includes(page);
+        let evicted = null;
+        if (!hit) {
+          faults++;
+          if (frames.length < capacity) {
+            frames.push(page);
+          } else {
+            let victimIndex = 0;
+            let farthest = -1;
+            for (let i = 0; i < frames.length; i++) {
+              const nextUse = refs.indexOf(frames[i], idx + 1);
+              if (nextUse === -1) {
+                victimIndex = i;
+                break;
+              }
+              if (nextUse > farthest) {
+                farthest = nextUse;
+                victimIndex = i;
+              }
+            }
+            evicted = frames[victimIndex];
+            frames[victimIndex] = page;
+          }
+        }
+        steps.push({
+          step: idx + 1,
+          page,
+          frames: [...frames],
+          hit,
+          evicted
+        });
+      });
+
+      return { faults, hits: refs.length - faults, steps };
+    }
+
+    // ==================== RENDERING ====================
+    function runPageSimulation() {
+      const errEl = document.getElementById('page-error');
+      const rawStr = document.getElementById('page-string').value;
+      const frames = parseInt(document.getElementById('page-frames').value, 10);
+
+      if (!Number.isInteger(frames) || frames < 2 || frames > 7) {
+        errEl.textContent = 'Frame count must be an integer between 2 and 7.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const parsed = parseNumberList(rawStr, 0, 99);
+      if (parsed.error) {
+        errEl.textContent = parsed.error;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      errEl.classList.add('hidden');
+
+      state.pageFrames = frames;
+      state.pageStepLimit = null;
+      state.pageResults = {
+        FIFO: simulateFIFO(parsed.nums, frames),
+        LRU: simulateLRU(parsed.nums, frames),
+        Optimal: simulateOptimal(parsed.nums, frames),
+        total: parsed.nums.length
+      };
+
+      renderPageKPIs();
+      renderPageChart();
+      renderPageTable();
+    }
+
+    function renderPageKPIs() {
+      const r = state.pageResults;
+      const minFaults = Math.min(r.FIFO.faults, r.LRU.faults, r.Optimal.faults);
+
+      const items = [
+        { key: 'FIFO', prefix: 'fifo' },
+        { key: 'LRU', prefix: 'lru' },
+        { key: 'Optimal', prefix: 'opt' }
+      ];
+
+      items.forEach(({ key, prefix }) => {
+        const res = r[key];
+        const hitRatio = r.total ? ((res.hits / r.total) * 100).toFixed(1) : '0.0';
+        document.getElementById(`kpi-${prefix}-faults`).textContent = res.faults;
+        document.getElementById(`kpi-${prefix}-hit`).textContent = `Hits: ${res.hits} (${hitRatio}%)`;
+        const badge = document.getElementById(`badge-${prefix}`);
+        if (res.faults === minFaults) {
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      });
+    }
+
+    function renderPageChart() {
+      const r = state.pageResults;
+      const ctx = document.getElementById('pageChart').getContext('2d');
+      if (state.chart) state.chart.destroy();
+
+      state.chart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['FIFO', 'LRU', 'Optimal'],
+          datasets: [
+            {
+              label: 'Page Faults',
+              data: [r.FIFO.faults, r.LRU.faults, r.Optimal.faults],
+              backgroundColor: '#ef4444',
+              borderRadius: 6
+            },
+            {
+              label: 'Page Hits',
+              data: [r.FIFO.hits, r.LRU.hits, r.Optimal.hits],
+              backgroundColor: '#10b981',
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'top' }
+          },
+          scales: {
+            y: { beginAtZero: true, ticks: { precision: 0 } }
+          }
+        }
+      });
+    }
+
+    function renderPageTable() {
+      const res = state.pageResults[state.pageAlgo];
+      const headEl = document.getElementById('page-table-head');
+      const bodyEl = document.getElementById('page-table-body');
+      const infoEl = document.getElementById('page-step-info');
+
+      let headHtml = '<th class="py-2 px-3 font-medium">Step</th><th class="py-2 px-3 font-medium">Page</th>';
+      for (let i = 1; i <= state.pageFrames; i++) {
+        headHtml += `<th class="py-2 px-3 font-medium">Frame ${i}</th>`;
+      }
+      headHtml += '<th class="py-2 px-3 font-medium">Status</th><th class="py-2 px-3 font-medium">Evicted</th>';
+      headEl.innerHTML = headHtml;
+
+      const limit = state.pageStepLimit === null ? res.steps.length : state.pageStepLimit;
+      const visibleSteps = res.steps.slice(0, limit);
+      infoEl.textContent = `${state.pageAlgo} — Showing ${visibleSteps.length} of ${res.steps.length} steps`;
+
+      bodyEl.innerHTML = visibleSteps.map(row => {
+        const frameCells = [];
+        for (let i = 0; i < state.pageFrames; i++) {
+          const val = row.frames[i] !== undefined ? row.frames[i] : '—';
+          const isCurrent = row.frames[i] === row.page;
+          const cellClass = isCurrent
+            ? 'font-semibold text-blue-700 bg-blue-50'
+            : 'text-slate-700';
+          frameCells.push(`<td class="py-2 px-3 ${cellClass}">${val}</td>`);
+        }
+        const statusBadge = row.hit
+          ? '<span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-100 text-emerald-700">Hit</span>'
+          : '<span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-rose-100 text-rose-700">Fault</span>';
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3 text-slate-500">${row.step}</td>
+            <td class="py-2 px-3 font-semibold text-slate-900">${row.page}</td>
+            ${frameCells.join('')}
+            <td class="py-2 px-3">${statusBadge}</td>
+            <td class="py-2 px-3 text-slate-500">${row.evicted !== null ? row.evicted : '—'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function generateRandomPageString() {
+      const len = Math.min(30, Math.max(5, parseInt(document.getElementById('page-gen-len').value, 10) || 15));
+      const maxP = Math.min(15, Math.max(3, parseInt(document.getElementById('page-gen-max').value, 10) || 7));
+      const arr = Array.from({ length: len }, () => Math.floor(Math.random() * (maxP + 1)));
+      document.getElementById('page-string').value = arr.join(', ');
+      runPageSimulation();
+    }
+
+    // ==================== EVENT LISTENERS ====================
+    document.getElementById('btn-run-page').addEventListener('click', runPageSimulation);
+    document.getElementById('btn-gen-page').addEventListener('click', generateRandomPageString);
+
+    document.querySelectorAll('.page-algo-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.pageAlgo = btn.dataset.pageAlgo;
+        document.querySelectorAll('.page-algo-btn').forEach(b => {
+          b.className = b === btn
+            ? 'page-algo-btn px-3 py-1 text-xs font-medium rounded-md bg-blue-600 text-white'
+            : 'page-algo-btn px-3 py-1 text-xs font-medium rounded-md text-slate-600 hover:text-slate-900';
+        });
+        renderPageTable();
+      });
+    });
+
+    document.getElementById('page-prev-step').addEventListener('click', () => {
+      const total = state.pageResults[state.pageAlgo].steps.length;
+      if (state.pageStepLimit === null) state.pageStepLimit = Math.max(1, total - 1);
+      else state.pageStepLimit = Math.max(1, state.pageStepLimit - 1);
+      renderPageTable();
+    });
+    document.getElementById('page-next-step').addEventListener('click', () => {
+      const total = state.pageResults[state.pageAlgo].steps.length;
+      if (state.pageStepLimit === null) state.pageStepLimit = 1;
+      else state.pageStepLimit = Math.min(total, state.pageStepLimit + 1);
+      renderPageTable();
+    });
+    document.getElementById('page-all-steps').addEventListener('click', () => {
+      state.pageStepLimit = null;
+      renderPageTable();
+    });
+
+    window.addEventListener('DOMContentLoaded', runPageSimulation);
+  </script>
+</body>
+</html>
